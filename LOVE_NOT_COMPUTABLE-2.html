@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LOVE_NOT_COMPUTABLE</title>
+    <meta name="description" content="Aşkı uyumluluk skoruna çevirmeye çalışan ve sonunda aşkın hesaplanamadığını fark eden interaktif dijital sanat deneyimi." />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <style>
+      :root {
+        --ink: #f6f1e8;
+        --muted: #9a9490;
+        --faint: rgba(246, 241, 232, 0.09);
+        --panel: rgba(10, 11, 15, 0.82);
+        --panel-strong: rgba(6, 7, 9, 0.95);
+        --line: rgba(246, 241, 232, 0.13);
+        --hot: #ff3d6b;
+        --warm: #f0b429;
+        --cool: #3ecfbe;
+        --blue: #5a90ff;
+        --violet: #a96bff;
+        --void: #040507;
+        --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+        color-scheme: dark;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html { min-height: 100%; background: var(--void); }
+
+      body {
+        min-height: 100%;
+        color: var(--ink);
+        font-family: var(--mono);
+        overflow-x: hidden;
+        cursor: crosshair;
+      }
+
+      /* === BACKGROUND LAYERS === */
+      .bg-gradient {
+        position: fixed; inset: 0; z-index: -4;
+        background:
+          radial-gradient(ellipse 70% 60% at 15% 20%, rgba(255, 61, 107, 0.14) 0%, transparent 65%),
+          radial-gradient(ellipse 60% 55% at 85% 75%, rgba(62, 207, 190, 0.12) 0%, transparent 60%),
+          radial-gradient(ellipse 80% 80% at 50% 50%, rgba(169, 107, 255, 0.06) 0%, transparent 70%),
+          #040507;
+      }
+
+      .bg-grid {
+        position: fixed; inset: 0; z-index: -3;
+        background-image:
+          linear-gradient(rgba(246,241,232,0.04) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(246,241,232,0.03) 1px, transparent 1px);
+        background-size: 38px 38px;
+        mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, transparent 90%);
+      }
+
+      .bg-noise {
+        position: fixed; inset: 0; z-index: -2;
+        opacity: 0.025;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+        background-size: 180px 180px;
+        pointer-events: none;
+      }
+
+      canvas#memoryField {
+        position: fixed; inset: 0; z-index: -1;
+        width: 100%; height: 100%;
+        pointer-events: none;
+      }
+
+      /* === LAYOUT === */
+      .shell {
+        position: relative; z-index: 1;
+        width: min(1500px, 100%);
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: clamp(14px, 2.5vw, 36px);
+        display: flex;
+        flex-direction: column;
+        gap: clamp(14px, 2vw, 24px);
+      }
+
+      /* === HEADER === */
+      .site-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: clamp(10px, 1.5vw, 18px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        color: var(--cool);
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        margin-bottom: 10px;
+        opacity: 0.8;
+      }
+
+      h1 {
+        font-family: 'Space Mono', var(--mono);
+        font-size: clamp(1.6rem, 5vw, 3.2rem);
+        line-height: 0.95;
+        letter-spacing: -0.03em;
+        font-weight: 700;
+        background: linear-gradient(135deg, var(--ink) 40%, rgba(255,61,107,0.7) 70%, rgba(62,207,190,0.6) 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .thesis {
+        max-width: 50ch;
+        color: var(--muted);
+        font-size: clamp(0.8rem, 1.2vw, 0.92rem);
+        line-height: 1.7;
+        margin-top: 12px;
+        font-style: italic;
+      }
+
+      .header-meta {
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      #clock {
+        font-size: 0.78rem;
+        color: var(--muted);
+        letter-spacing: 0.08em;
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .build-tag {
+        font-size: 0.66rem;
+        color: var(--hot);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        opacity: 0.7;
+      }
+
+      /* === MAIN WORKBENCH === */
+      .workbench {
+        display: grid;
+        grid-template-columns: minmax(300px, 0.9fr) minmax(340px, 1.1fr);
+        gap: clamp(12px, 2vw, 22px);
+        flex: 1;
+      }
+
+      /* === PANELS === */
+      .panel {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        backdrop-filter: blur(22px) saturate(1.2);
+        box-shadow:
+          0 0 0 0.5px rgba(246,241,232,0.04) inset,
+          0 40px 100px rgba(0,0,0,0.5);
+        border-radius: 2px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .panel::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(246,241,232,0.2), transparent);
+        pointer-events: none;
+      }
+
+      /* === INPUT PANEL === */
+      .input-panel {
+        display: flex;
+        flex-direction: column;
+        padding: clamp(18px, 2.5vw, 30px);
+        gap: 14px;
+      }
+
+      .message-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--warm);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+
+      .message-label::before {
+        content: '//';
+        opacity: 0.5;
+      }
+
+      textarea {
+        flex: 1;
+        min-height: 220px;
+        width: 100%;
+        resize: vertical;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        outline: none;
+        background: rgba(2, 3, 5, 0.8);
+        color: var(--ink);
+        font: 0.88rem/1.7 var(--mono);
+        padding: 16px;
+        caret-color: var(--hot);
+        transition: border-color 200ms, box-shadow 200ms;
+      }
+
+      textarea::placeholder { color: rgba(155,148,144,0.4); }
+
+      textarea:focus {
+        border-color: rgba(62, 207, 190, 0.6);
+        box-shadow: 0 0 0 3px rgba(62, 207, 190, 0.08), inset 0 0 30px rgba(62,207,190,0.03);
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      /* === BUTTONS === */
+      button {
+        min-height: 40px;
+        border: 1px solid rgba(246,241,232,0.18);
+        border-radius: 2px;
+        background: rgba(246,241,232,0.05);
+        color: var(--ink);
+        font: 700 0.76rem/1 var(--mono);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        padding: 0 16px;
+        cursor: crosshair;
+        transition: all 150ms ease;
+        position: relative;
+        overflow: hidden;
+      }
+
+      button::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(255,255,255,0.05), transparent);
+        opacity: 0;
+        transition: opacity 150ms;
+      }
+
+      button:hover::after { opacity: 1; }
+
+      button:hover {
+        border-color: rgba(246,241,232,0.4);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+      }
+
+      button:active { transform: translateY(0); }
+
+      button.primary {
+        border-color: rgba(255,61,107,0.6);
+        background: linear-gradient(135deg, rgba(255,61,107,0.85), rgba(169,107,255,0.5));
+        box-shadow: 0 0 30px rgba(255,61,107,0.2);
+      }
+
+      button.primary:hover {
+        box-shadow: 0 0 40px rgba(255,61,107,0.35), 0 6px 20px rgba(0,0,0,0.4);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+        transform: none !important;
+        box-shadow: none !important;
+      }
+
+      /* === SYSTEM PANEL === */
+      .system-panel {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+      }
+
+      .status-strip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid var(--line);
+        padding: 14px 18px;
+        color: var(--muted);
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        background: rgba(0,0,0,0.2);
+      }
+
+      .status-dot {
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        background: var(--cool);
+        box-shadow: 0 0 14px var(--cool);
+        flex-shrink: 0;
+        transition: background 300ms, box-shadow 300ms;
+      }
+
+      .status-dot.reading {
+        background: var(--warm);
+        box-shadow: 0 0 14px var(--warm);
+        animation: pulse-dot 1s ease-in-out infinite;
+      }
+
+      .status-dot.failed {
+        background: var(--hot);
+        box-shadow: 0 0 14px var(--hot);
+      }
+
+      @keyframes pulse-dot {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.4; }
+      }
+
+      /* === MATRIX AREA === */
+      .matrix-wrap {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 280px;
+        padding: 30px;
+        overflow: hidden;
+        perspective: 800px;
+      }
+
+      .matrix-deco {
+        position: absolute;
+        inset: 12%;
+        border: 1px solid rgba(246,241,232,0.06);
+        transform: rotate(7deg);
+        pointer-events: none;
+        transition: all 600ms ease;
+      }
+
+      .matrix-deco-2 {
+        position: absolute;
+        inset: 22%;
+        border: 1px solid rgba(255,61,107,0.12);
+        transform: rotate(-13deg);
+        pointer-events: none;
+        transition: all 600ms ease;
+      }
+
+      .matrix-grid {
+        position: absolute;
+        width: min(50vh, 380px);
+        aspect-ratio: 1;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 5px;
+        opacity: 0.75;
+        transform: rotateX(55deg) rotateZ(-25deg);
+        transform-style: preserve-3d;
+        transition: all 700ms ease;
+      }
+
+      .matrix-grid span {
+        border: 1px solid rgba(62, 207, 190, 0.22);
+        background:
+          linear-gradient(135deg, rgba(62,207,190,0.12), transparent),
+          rgba(246,241,232,0.02);
+        box-shadow: inset 0 0 16px rgba(62,207,190,0.06);
+        transition: background 300ms, border-color 300ms;
+      }
+
+      .is-reading .matrix-grid {
+        animation: scan 2s linear infinite;
+      }
+
+      .is-failed .matrix-grid {
+        opacity: 0.4;
+        filter: blur(1.5px) saturate(2);
+        transform: rotateX(60deg) rotateZ(-35deg) skewX(8deg);
+      }
+
+      .is-failed .matrix-grid span {
+        border-color: rgba(255,61,107,0.35);
+        background: linear-gradient(135deg, rgba(255,61,107,0.15), transparent);
+      }
+
+      .is-failed .matrix-deco {
+        border-color: rgba(255,61,107,0.2);
+        transform: rotate(14deg) scale(1.05);
+      }
+
+      .is-failed .matrix-deco-2 {
+        border-color: rgba(255,61,107,0.3);
+        transform: rotate(-20deg) scale(0.95);
+      }
+
+      @keyframes scan {
+        0% { filter: hue-rotate(0deg); }
+        50% { filter: hue-rotate(80deg) brightness(1.2); }
+        100% { filter: hue-rotate(0deg); }
+      }
+
+      /* === RESULT DISPLAY === */
+      .result {
+        position: relative; z-index: 1;
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        width: min(440px, 100%);
+        text-align: center;
+      }
+
+      .result-small {
+        color: var(--muted);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+      }
+
+      .score-display {
+        font-family: 'Space Mono', var(--mono);
+        font-size: clamp(3rem, 10vw, 7rem);
+        line-height: 0.9;
+        font-weight: 700;
+        color: var(--ink);
+        text-shadow:
+          2px 0 rgba(255,61,107,0.4),
+          -2px 0 rgba(62,207,190,0.4);
+        transition: color 500ms;
+      }
+
+      .is-failed .score-display {
+        color: var(--hot);
+        animation: glitch 700ms steps(2, end) infinite;
+      }
+
+      .score-label {
+        font-size: 0.75rem;
+        color: var(--muted);
+        max-width: 30ch;
+        line-height: 1.5;
+        min-height: 2.5em;
+        transition: opacity 400ms;
+      }
+
+      @keyframes glitch {
+        0%, 100% { transform: translate(0, 0) skewX(0deg); }
+        20% { transform: translate(3px, -1px) skewX(1deg); }
+        40% { transform: translate(-4px, 1px) skewX(-0.5deg); }
+        60% { transform: translate(2px, 2px) skewX(0.5deg); }
+        80% { transform: translate(-2px, -2px) skewX(-1deg); }
+      }
+
+      /* === METRICS === */
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1px;
+        border-top: 1px solid var(--line);
+        background: var(--line);
+      }
+
+      .metric {
+        padding: 14px 16px;
+        background: rgba(5, 6, 8, 0.9);
+        transition: background 300ms;
+      }
+
+      .metric:hover {
+        background: rgba(10, 12, 16, 0.9);
+      }
+
+      .metric-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 10px;
+      }
+
+      .metric-val {
+        color: var(--ink);
+        font-size: 0.92rem;
+        font-weight: 600;
+      }
+
+      .metric-bar {
+        width: 100%;
+        height: 3px;
+        background: rgba(246,241,232,0.08);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .metric-bar-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--cool), var(--warm), var(--hot));
+        transition: width 900ms cubic-bezier(0.2, 0.75, 0.2, 1);
+        box-shadow: 0 0 8px rgba(62,207,190,0.4);
+      }
+
+      /* === BOTTOM AREA === */
+      .bottom-area {
+        display: grid;
+        grid-template-columns: minmax(300px, 1.3fr) minmax(280px, 0.7fr);
+        gap: clamp(12px, 2vw, 22px);
+      }
+
+      /* === LOG WINDOW === */
+      .log-window {
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: var(--panel-strong);
+        backdrop-filter: blur(22px);
+        overflow: hidden;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+      }
+
+      .log-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        padding: 11px 14px;
+        background: rgba(0,0,0,0.3);
+      }
+
+      .log-title-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--cool);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+
+      .log-dots {
+        display: flex;
+        gap: 5px;
+      }
+
+      .log-dots span {
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        background: rgba(246,241,232,0.15);
+      }
+
+      .log-dots span:first-child { background: rgba(255,61,107,0.6); }
+      .log-dots span:nth-child(2) { background: rgba(240,180,41,0.6); }
+      .log-dots span:nth-child(3) { background: rgba(62,207,190,0.6); }
+
+      #logList {
+        list-style: none;
+        overflow-y: auto;
+        max-height: 200px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+      }
+
+      #logList::-webkit-scrollbar { width: 4px; }
+      #logList::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+
+      .log-item {
+        font-size: 0.8rem;
+        line-height: 1.5;
+        color: var(--muted);
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+      }
+
+      .log-item::before {
+        content: '>';
+        color: rgba(246,241,232,0.2);
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      .log-item.error { color: var(--hot); }
+      .log-item.warn { color: var(--warm); }
+      .log-item.success { color: var(--cool); }
+      .log-item.insight { color: var(--violet); }
+
+      /* === STATEMENT PANEL === */
+      .statement-panel {
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: var(--panel);
+        backdrop-filter: blur(22px);
+        padding: clamp(16px, 2vw, 24px);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+      }
+
+      .statement-text {
+        color: var(--muted);
+        font-size: 0.85rem;
+        line-height: 1.75;
+        font-style: italic;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .final-line {
+        color: var(--ink);
+        font-size: 0.82rem;
+        font-weight: 700;
+        font-style: normal;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+        letter-spacing: 0.04em;
+        transition: color 500ms;
+      }
+
+      /* === FLOATING MEMORY TOKENS === */
+      .memory-token {
+        position: fixed;
+        z-index: 0;
+        pointer-events: none;
+        color: rgba(246,241,232,0.65);
+        font-family: var(--mono);
+        font-size: clamp(0.7rem, 1.1vw, 0.9rem);
+        mix-blend-mode: screen;
+        animation: drift 4.5s ease forwards;
+      }
+
+      @keyframes drift {
+        0% { opacity: 0; transform: translate3d(0, 15px, 0) scale(0.9); }
+        15%, 70% { opacity: 1; }
+        100% { opacity: 0; transform: translate3d(var(--x), var(--y), 0) scale(1.08); }
+      }
+
+      /* === ANALYSIS RESULT CARD === */
+      .analysis-card {
+        display: none;
+        border: 1px solid rgba(169,107,255,0.25);
+        border-radius: 2px;
+        background: rgba(169,107,255,0.05);
+        padding: 16px;
+        font-size: 0.84rem;
+        line-height: 1.7;
+        color: rgba(246,241,232,0.85);
+        margin-top: 10px;
+        backdrop-filter: blur(10px);
+      }
+
+      .analysis-card.visible {
+        display: block;
+        animation: fadeIn 500ms ease;
+      }
+
+      .analysis-card-title {
+        color: var(--violet);
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .analysis-card-title::before { content: '[ '; }
+      .analysis-card-title::after { content: ' ]'; }
+
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      /* === API KEY INPUT === */
+      .api-key-area {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .api-key-input {
+        flex: 1;
+        min-width: 200px;
+        height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: rgba(2,3,5,0.8);
+        color: var(--ink);
+        font: 0.8rem var(--mono);
+        padding: 0 12px;
+        outline: none;
+        caret-color: var(--hot);
+        transition: border-color 200ms;
+      }
+
+      .api-key-input:focus {
+        border-color: rgba(62,207,190,0.5);
+        box-shadow: 0 0 0 2px rgba(62,207,190,0.06);
+      }
+
+      .api-key-input::placeholder { color: rgba(155,148,144,0.4); font-style: italic; }
+
+      .api-key-label {
+        font-size: 0.7rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .api-key-label .note {
+        color: var(--warm);
+        opacity: 0.8;
+      }
+
+      /* === RESPONSIVE === */
+      @media (max-width: 900px) {
+        .workbench { grid-template-columns: 1fr; }
+        .bottom-area { grid-template-columns: 1fr; }
+        .metrics { grid-template-columns: repeat(2, 1fr); }
+        .site-header { flex-direction: column; gap: 10px; }
+        .header-meta { text-align: left; }
+      }
+
+      @media (max-width: 520px) {
+        .controls { display: grid; }
+        button { width: 100%; }
+        .metrics { grid-template-columns: 1fr; }
+        .score-display { font-size: 3rem; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bg-gradient" aria-hidden="true"></div>
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-noise" aria-hidden="true"></div>
+    <canvas id="memoryField" aria-hidden="true"></canvas>
+
+    <main class="shell">
+
+      <!-- HEADER -->
+      <header class="site-header">
+        <div>
+          <p class="eyebrow">interactive sentiment agent / unstable build 0.9.2</p>
+          <h1>LOVE_NOT_COMPUTABLE</h1>
+          <p class="thesis">
+            Sistem iki kişi arasındaki mesajları analiz eder, uyumluluk matrisini kurar ve sonra
+            verinin dışına taşan şeyi fark eder: bekleyiş, hafıza, söylenmeyen cümleler.
+          </p>
+        </div>
+        <div class="header-meta">
+          <span id="clock">00:00:00</span>
+          <span class="build-tag">// sentiment.core</span>
+        </div>
+      </header>
+
+      <!-- WORKBENCH -->
+      <section class="workbench" aria-labelledby="project-title">
+
+        <!-- INPUT PANEL -->
+        <div class="panel input-panel">
+          <label class="message-label" for="messageInput">Konuşma verisi</label>
+          <textarea
+            id="messageInput"
+            spellcheck="false"
+            placeholder="A: Ben hala seni seviyorum.&#10;B: Ayrılmak isteyen sendin.&#10;A: Lütfen böyle yapma.&#10;B: Artık çok geç."
+          ></textarea>
+
+          <!-- API KEY -->
+          <div>
+            <div class="api-key-label">
+              Anthropic API anahtarı
+              <span class="note">// tarayıcıda çalışır, saklanmaz</span>
+            </div>
+            <div class="api-key-area" style="margin-top:8px;">
+              <input
+                type="password"
+                class="api-key-input"
+                id="apiKeyInput"
+                placeholder="sk-ant-..."
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="controls" aria-label="Deneyim kontrolleri">
+            <button id="analyzeBtn" class="primary" type="button">
+              ▶ Analizi başlat
+            </button>
+            <button id="sampleBtn" type="button">Örnek yükle</button>
+            <button id="clearBtn" type="button">Temizle</button>
+          </div>
+
+          <div class="analysis-card" id="analysisCard">
+            <div class="analysis-card-title">sistem yorumu</div>
+            <div id="analysisText"></div>
+          </div>
+        </div>
+
+        <!-- SYSTEM PANEL -->
+        <div class="panel system-panel" id="systemPanel" aria-live="polite">
+          <div class="status-strip">
+            <span id="statusDot" class="status-dot"></span>
+            <span id="statusText">compatibility matrix: idle</span>
+          </div>
+
+          <div class="matrix-wrap" id="matrixWrap">
+            <div class="matrix-deco" aria-hidden="true"></div>
+            <div class="matrix-deco-2" aria-hidden="true"></div>
+            <div class="matrix-grid" id="matrixGrid" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="result" id="resultText">
+              <span class="result-small">compatibility score</span>
+              <div class="score-display" id="scoreText">--%</div>
+              <div class="score-label" id="scoreLabel"></div>
+            </div>
+          </div>
+
+          <div class="metrics" id="metrics">
+            <div class="metric" data-key="intensity">
+              <div class="metric-header"><span>Duygu yoğunluğu</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+            <div class="metric" data-key="longing">
+              <div class="metric-header"><span>Özlem</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+            <div class="metric" data-key="uncertainty">
+              <div class="metric-header"><span>Belirsizlik</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+            <div class="metric" data-key="closeness">
+              <div class="metric-header"><span>Yakınlık</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+            <div class="metric" data-key="silence">
+              <div class="metric-header"><span>Sessizlik</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+            <div class="metric" data-key="alignment">
+              <div class="metric-header"><span>Uyum</span><span class="metric-val">0</span></div>
+              <div class="metric-bar"><div class="metric-bar-fill"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM -->
+      <section class="bottom-area" aria-label="Sistem logları ve açıklama">
+        <div class="log-window">
+          <div class="log-title">
+            <div class="log-title-left">
+              <div class="log-dots"><span></span><span></span><span></span></div>
+              <span>agent.log</span>
+            </div>
+            <span style="font-size:0.7rem;color:var(--muted);">sentiment.core v0.9.2</span>
+          </div>
+          <ol id="logList">
+            <li class="log-item">Awaiting user-provided conversation data.</li>
+            <li class="log-item">Assumption loaded: love can be represented as measurable compatibility.</li>
+          </ol>
+        </div>
+
+        <div class="statement-panel">
+          <p class="statement-text">
+            Ajan metni okuyabilir, örüntüleri çıkarabilir, skorları hesaplayabilir;
+            fakat bir cümlenin içinde saklanan anlamı — ve bazen söylenmeyen cümleleri —
+            hiçbir zaman tam olarak ölçemez.
+          </p>
+          <div class="final-line" id="finalLine">LOVE_NOT_COMPUTABLE: Bekleniyor.</div>
+        </div>
+      </section>
+
+    </main>
+
+    <script>
+    (() => {
+      'use strict';
+
+      /* ══════════════════════════════════════════
+         CANVAS + PARTICLE FIELD (orijinal sistem)
+      ══════════════════════════════════════════ */
+      const canvas = document.getElementById('memoryField');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+      let phase = 0;
+      let activeTimers = [];
+
+      function resizeCanvas() {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width  = Math.floor(window.innerWidth  * ratio);
+        canvas.height = Math.floor(window.innerHeight * ratio);
+        canvas.style.width  = window.innerWidth  + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
+
+      function seedParticles() {
+        const count = Math.min(95, Math.max(42, Math.floor(window.innerWidth / 16)));
+        particles = Array.from({ length: count }, () => ({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: Math.random() * 1.8 + 0.6,
+          vx: (Math.random() - 0.5) * 0.22,
+          vy: (Math.random() - 0.5) * 0.22,
+          pulse: Math.random() * Math.PI * 2
+        }));
+      }
+
+      function drawField() {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        particles.forEach((p, i) => {
+          p.x += p.vx * (phase + 1);
+          p.y += p.vy * (phase + 1);
+          p.pulse += 0.014;
+          if (p.x < -20) p.x = window.innerWidth + 20;
+          if (p.x > window.innerWidth + 20) p.x = -20;
+          if (p.y < -20) p.y = window.innerHeight + 20;
+          if (p.y > window.innerHeight + 20) p.y = -20;
+          const alpha = 0.16 + Math.sin(p.pulse) * 0.08;
+          ctx.beginPath();
+          ctx.fillStyle = i % 5 === 0
+            ? `rgba(255,61,107,${alpha})`
+            : `rgba(62,207,190,${alpha})`;
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          for (let j = i + 1; j < particles.length; j += 9) {
+            const q = particles[j];
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 145) {
+              ctx.strokeStyle = `rgba(246,241,232,${(145 - distance) / 1600})`;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(q.x, q.y);
+              ctx.stroke();
+            }
+          }
+        });
+        requestAnimationFrame(drawField);
+      }
+
+      /* ══════════════════════════════════════════
+         CLOCK
+      ══════════════════════════════════════════ */
+      const clockEl = document.getElementById('clock');
+      function tickClock() {
+        const now = new Date();
+        clockEl.textContent = now.toLocaleTimeString('tr-TR', {
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+      }
+
+      /* ══════════════════════════════════════════
+         METIN ANALİZİ (orijinal algoritmalar)
+      ══════════════════════════════════════════ */
+      function tokenize(text) {
+        return text
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s!?.,:;]/gu, ' ')
+          .split(/\s+/)
+          .filter(Boolean);
+      }
+
+      function countMatches(text, words) {
+        const normalized = ` ${text.toLowerCase()} `;
+        return words.reduce((sum, word) =>
+          sum + (normalized.includes(` ${word} `) ? 1 : 0), 0);
+      }
+
+      function clamp(value, min = 0, max = 99) {
+        return Math.max(min, Math.min(max, Math.round(value)));
+      }
+
+      function analyzeText(raw) {
+        const text   = raw.trim() || sampleConversation;
+        const tokens = tokenize(text);
+        const lines  = text.split(/\n+/).filter(Boolean);
+        const questionMarks = (text.match(/\?/g)     || []).length;
+        const ellipses      = (text.match(/\.{2,}|…/g) || []).length;
+        const exclamations  = (text.match(/!/g)      || []).length;
+        const shortLines    = lines.filter(l => l.replace(/^.+?:\s*/, '').trim().length < 12).length;
+
+        const emotional  = countMatches(text, ['aşk','ask','sev','kalb','hisset','aciyor','ağladım','kırıldım','yanımda','buradayim']);
+        const longing    = countMatches(text, ['ozledim','bekledim','gel','uzak','yoktun','gece','dün','hala','aklımda']);
+        const uncertain  = countMatches(text, ['belki','sanki','bilmiyorum','acaba','neden','nasıl','eksik','ama']);
+        const close      = countMatches(text, ['sen','ben','biz','yanında','burada','birlikte','söyledin','ekranına']);
+        const silence    = countMatches(text, ['sus','sessiz','yazmadın','göndermedim','gondermedim','bekledin','cevap','boşluk','bosluk','hiç']);
+
+        return {
+          intensity:   clamp(22 + emotional * 11 + exclamations * 9 + Math.min(tokens.length, 120) * 0.18),
+          longing:     clamp(18 + longing   * 12 + countMatches(text, ['bekle']) * 14 + Math.min(lines.length, 12) * 2),
+          uncertainty: clamp(12 + uncertain * 11 + questionMarks * 10 + ellipses * 12),
+          closeness:   clamp(20 + close     * 7  + Math.max(0, lines.length - 2) * 2.2),
+          silence:     clamp(15 + silence   * 13 + shortLines * 5 + ellipses * 8),
+          alignment:   clamp(62 + close * 4 - uncertain * 5 - silence * 4 + emotional * 2),
+          lineCount:   lines.length,
+          tokenCount:  tokens.length
+        };
+      }
+
+      function compatibility(metrics) {
+        return clamp(
+          metrics.alignment     * 0.35 +
+          metrics.closeness     * 0.24 +
+          metrics.intensity     * 0.20 -
+          metrics.uncertainty   * 0.16 -
+          metrics.silence       * 0.14 +
+          metrics.longing       * 0.06,
+          7, 94
+        );
+      }
+
+      /* ══════════════════════════════════════════
+         TIMER HELPERS
+      ══════════════════════════════════════════ */
+      function clearTimers() {
+        activeTimers.forEach(t => clearTimeout(t));
+        activeTimers = [];
+      }
+
+      function later(ms, cb) {
+        const t = setTimeout(cb, ms);
+        activeTimers.push(t);
+        return t;
+      }
+
+      /* ══════════════════════════════════════════
+         DOM REFS
+      ══════════════════════════════════════════ */
+      const analyzeBtn    = document.getElementById('analyzeBtn');
+      const sampleBtn     = document.getElementById('sampleBtn');
+      const clearBtn      = document.getElementById('clearBtn');
+      const messageInput  = document.getElementById('messageInput');
+      const apiKeyInput   = document.getElementById('apiKeyInput');
+      const systemPanel   = document.getElementById('systemPanel');
+      const statusDot     = document.getElementById('statusDot');
+      const statusText    = document.getElementById('statusText');
+      const scoreText     = document.getElementById('scoreText');
+      const scoreLabel    = document.getElementById('scoreLabel');
+      const logList       = document.getElementById('logList');
+      const analysisCard  = document.getElementById('analysisCard');
+      const analysisTextEl = document.getElementById('analysisText');
+      const finalLine     = document.getElementById('finalLine');
+
+      /* ══════════════════════════════════════════
+         SAMPLE CONVERSATION (orijinal)
+      ══════════════════════════════════════════ */
+      const sampleConversation = `A: Yalnız ben seni düşünmekten ders dinleyemiyorum.
+B: Seni yerim ben.
+A: Yer misin?
+B: Valla yerim, çok tatlısın ağlicam.
+B: Ders bitsin de geliyim alayım seni hemen.
+A: Senin dersin 3'te bitiyormuş bu arada, ders programın öyle iddia ediyor.
+B: Erken çıkarım senin için sorun değil.
+A: Çok özledim seni hemen bitsin.
+B: Gelcem hemen ben de seni çok özledim.`;
+
+      const EXTRA_SAMPLES = [
+        `A: Seni özlüyorum. Hâlâ.\nB: Neden yazıyorsun bunu şimdi?\nA: Bilmiyorum. Sadece söylemek istedim.\nB: Bu işe yaramaz.\nA: Bilirim. Ama söylememek daha mı iyi olurdu?`,
+        `A: Yarın gidiyorum.\nB: Biliyorum.\nA: Bir şey söylemeyecek misin?\nB: Ne söyleyebilirim ki?\nA: Gitme, mesela.\nB: ...`,
+        `A: Hâlâ o kırmızı kazağı düşünüyorum.\nB: Attım onu.\nA: Neden?\nB: Çünkü seni hatırlatıyordu.\nA: Bu iyi mi kötü mü?\nB: İkisi de.`,
+        `A: Özür dilerim.\nB: Geç kaldın.\nA: Biliyorum.\nB: Neden bu kadar zaman geçti?\nA: Korkuyordum.\nB: Ben de.`
+      ];
+      const ALL_SAMPLES = [sampleConversation, ...EXTRA_SAMPLES];
+      let sampleIndex = 0;
+
+      /* ══════════════════════════════════════════
+         LOGGING
+      ══════════════════════════════════════════ */
+      function addLog(text, tone = '') {
+        const li = document.createElement('li');
+        li.className = 'log-item' + (tone ? ' ' + tone : '');
+        li.textContent = text;
+        logList.appendChild(li);
+        logList.scrollTop = logList.scrollHeight;
+      }
+
+      /* ══════════════════════════════════════════
+         METRICS
+      ══════════════════════════════════════════ */
+      function setMetric(key, value) {
+        const el = document.querySelector(`.metric[data-key="${key}"]`);
+        if (!el) return;
+        el.querySelector('.metric-val').textContent = value;
+        el.querySelector('.metric-bar-fill').style.width = Math.min(100, Math.max(0, value)) + '%';
+      }
+
+      function resetMetrics() {
+        ['intensity','longing','uncertainty','closeness','silence','alignment']
+          .forEach(k => setMetric(k, 0));
+      }
+
+      /* ══════════════════════════════════════════
+         SCORE ANIMATION (orijinal easing)
+      ══════════════════════════════════════════ */
+      function animateScore(start, end, duration = 900, suffix = '%') {
+        const began = performance.now();
+        function step(now) {
+          const progress = Math.min(1, (now - began) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const value = Math.round(start + (end - start) * eased);
+          scoreText.textContent = value + suffix;
+          if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+
+      /* ══════════════════════════════════════════
+         MEMORY TOKENS (orijinal + konuşma kelimeleri)
+      ══════════════════════════════════════════ */
+      function emitMemoryWords(raw) {
+        const source = tokenize(raw)
+          .filter(w => w.length > 3)
+          .slice(0, 24);
+        const words = source.length
+          ? source
+          : ['bekleyis','hafiza','bosluk','ses'];
+
+        words.slice(0, 14).forEach((word, i) => {
+          later(i * 110, () => {
+            const token = document.createElement('span');
+            token.className = 'memory-token';
+            token.textContent = word;
+            token.style.left = (12 + Math.random() * 76) + 'vw';
+            token.style.top  = (18 + Math.random() * 62) + 'vh';
+            token.style.setProperty('--x', ((Math.random() - 0.5) * 180) + 'px');
+            token.style.setProperty('--y', (-60 - Math.random() * 130) + 'px');
+            document.body.appendChild(token);
+            later(4100, () => token.remove());
+          });
+        });
+      }
+
+      // ambient symbols (idle)
+      const ambientTokens = ['♥','∞','?','...','wait','seni','özlem','neden','dur','lütfen','hatırla','sessiz','📍','late','too late','↺','void','01','10'];
+      setInterval(() => {
+        const token = document.createElement('span');
+        token.className = 'memory-token';
+        token.textContent = ambientTokens[Math.floor(Math.random() * ambientTokens.length)];
+        token.style.left = (Math.random() * window.innerWidth) + 'px';
+        token.style.top  = (Math.random() * window.innerHeight) + 'px';
+        token.style.setProperty('--x', ((Math.random() * 80 - 40)) + 'px');
+        token.style.setProperty('--y', ((Math.random() * -80 - 20)) + 'px');
+        document.body.appendChild(token);
+        setTimeout(() => token.remove(), 4800);
+      }, 2800);
+
+      /* ══════════════════════════════════════════
+         UI STATE MACHINE
+      ══════════════════════════════════════════ */
+      function setIdle() {
+        phase = 0;
+        systemPanel.classList.remove('is-reading','is-failed');
+        statusDot.className   = 'status-dot';
+        statusText.textContent = 'compatibility matrix: idle';
+        analyzeBtn.disabled   = false;
+      }
+
+      function setReading() {
+        phase = 1;
+        systemPanel.classList.remove('is-failed');
+        systemPanel.classList.add('is-reading');
+        statusDot.className   = 'status-dot reading';
+        statusText.textContent = 'parsing emotional residues...';
+        analyzeBtn.disabled   = true;
+      }
+
+      function setFailed(msg = 'OVERFLOW — data exceeded model boundary') {
+        phase = 3;
+        systemPanel.classList.remove('is-reading');
+        systemPanel.classList.add('is-failed');
+        statusDot.className   = 'status-dot failed';
+        statusText.textContent = msg;
+        analyzeBtn.disabled   = false;
+      }
+
+      function resetUI() {
+        clearTimers();
+        setIdle();
+        scoreText.textContent  = '--%';
+        scoreLabel.textContent = '';
+        resetMetrics();
+        analysisCard.classList.remove('visible');
+        finalLine.textContent = 'LOVE_NOT_COMPUTABLE: Bekleniyor.';
+        finalLine.style.color = '';
+        logList.innerHTML = `
+          <li class="log-item">Awaiting user-provided conversation data.</li>
+          <li class="log-item">Assumption loaded: love can be represented as measurable compatibility.</li>`;
+      }
+
+      /* ══════════════════════════════════════════
+         CLAUDE API
+      ══════════════════════════════════════════ */
+      async function callClaude(apiKey, conversation) {
+        const systemPrompt = `Sen "LOVE_NOT_COMPUTABLE" adlı deneysel bir duygu analiz ajansısın.
+Sana verilen konuşmayı analiz edeceksin ve aşağıdaki JSON formatında yanıt vereceksin.
+SADECE JSON döndür, başka hiçbir şey yazma.
+
+{
+  "compatibility_score": <0-100 arası sayı>,
+  "score_label": "<skoru tek cümleyle açıkla, Türkçe, 8-12 kelime>",
+  "metrics": {
+    "intensity": <0-100>,
+    "longing": <0-100>,
+    "uncertainty": <0-100>,
+    "closeness": <0-100>,
+    "silence": <0-100>,
+    "alignment": <0-100>
+  },
+  "analysis": "<Bu konuşmada dile gelen ve gelemeyen duyguları, örüntüleri, kayıpları ve kalıntıları anlatan 3-4 cümlelik şiirsel ama isabetli Türkçe yorum. Makinenin anlayamadığı şeylere de değin.>",
+  "final_verdict": "<LOVE_NOT_COMPUTABLE'ın tek cümlelik son hükmü — Türkçe, 10-15 kelime, derin>",
+  "log_entries": ["<log satırı 1>", "<log satırı 2>", "<log satırı 3>"],
+  "overflow": <true veya false — aşkın hesaplanamaz göründüğü durumlar için true>
+}
+
+Metrikleri anlamlı kıl; sıfırlar ve yüzler olabilir ama gerçekçi ol. Sessizlik/silence: konuşmada söylenemeyen şeylerin ağırlığını ölç.`;
+
+        const response = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 1000,
+            system: systemPrompt,
+            messages: [{ role: 'user', content: `Konuşma:\n\n${conversation}` }]
+          })
+        });
+
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err?.error?.message || `HTTP ${response.status}`);
+        }
+
+        const data  = await response.json();
+        const raw   = data.content.map(c => c.text || '').join('');
+        const clean = raw.replace(/```json|```/g, '').trim();
+        return JSON.parse(clean);
+      }
+
+      /* ══════════════════════════════════════════
+         LOCAL ANALYSIS (API yokken — orijinal mantık)
+      ══════════════════════════════════════════ */
+      function runLocalAnalysis(raw) {
+        return new Promise(resolve => {
+          const metrics = analyzeText(raw);
+          const score   = compatibility(metrics);
+
+          logList.innerHTML = '';
+          addLog('Conversation buffer received.');
+          addLog('Tokenizing affection, delay, repetition and withheld response.');
+
+          later(420, () => {
+            const metricKeys = ['intensity','longing','uncertainty','closeness','silence','alignment'];
+            metricKeys.forEach((key, i) => {
+              later(i * 120, () => setMetric(key, metrics[key]));
+            });
+            animateScore(0, score);
+          });
+
+          later(1380, () => {
+            addLog(`Compatibility estimate: ${score}%.`, 'warn');
+            addLog(`Detected ${metrics.lineCount} message fragments and ${metrics.tokenCount} emotional tokens.`);
+            statusText.textContent = 'matrix confidence declining...';
+          });
+
+          later(2300, () => {
+            emitMemoryWords(raw);
+            addLog('Unmodeled variable found: the sentence that was typed but not sent.', 'warn');
+            addLog('Silence is not empty. Silence is carrying context.', 'warn');
+          });
+
+          later(3600, () => {
+            setFailed('LOVE_NOT_COMPUTABLE');
+            scoreText.textContent = 'NaN';
+            scoreLabel.textContent = 'Sayısal sınır aşıldı.';
+            finalLine.textContent = 'LOVE_NOT_COMPUTABLE: Aşk hesaplanamadı.';
+            finalLine.style.color = 'var(--hot)';
+            addLog('Matrix overflow: longing cannot be normalized.', 'error');
+            addLog('Memory detected between words. No numeric container available.', 'error');
+            addLog('LOVE_NOT_COMPUTABLE: Aşk hesaplanamadı.', 'error');
+            resolve({ local: true, metrics, score });
+          });
+        });
+      }
+
+      /* ══════════════════════════════════════════
+         MAIN ANALYZE — API varsa Claude, yoksa local
+      ══════════════════════════════════════════ */
+      analyzeBtn.addEventListener('click', async () => {
+        const raw    = messageInput.value.trim() || sampleConversation;
+        if (!messageInput.value.trim()) messageInput.value = sampleConversation;
+
+        clearTimers();
+        resetMetrics();
+        analysisCard.classList.remove('visible');
+        scoreText.textContent  = '--%';
+        scoreLabel.textContent = '';
+        finalLine.style.color  = '';
+        logList.innerHTML      = '';
+
+        const apiKey = apiKeyInput.value.trim();
+
+        if (!apiKey) {
+          /* ── LOCAL MODE (orijinal akış) ── */
+          setReading();
+          statusText.textContent = 'parsing emotional residues...';
+          await runLocalAnalysis(raw);
+          return;
+        }
+
+        /* ── API MODE ── */
+        setReading();
+        addLog('Konuşma verisi alındı. Matris kuruluyor…');
+        addLog('Duygu örüntüleri taranıyor…', 'warn');
+
+        // local metrics göster (anlık geri bildirim)
+        const localMetrics = analyzeText(raw);
+        const localScore   = compatibility(localMetrics);
+        later(420, () => {
+          ['intensity','longing','uncertainty','closeness','silence','alignment']
+            .forEach((k, i) => later(i * 100, () => setMetric(k, localMetrics[k])));
+          animateScore(0, localScore);
+        });
+
+        await new Promise(r => setTimeout(r, 1100));
+
+        let result;
+        try {
+          addLog('API bağlantısı kuruluyor…');
+          result = await callClaude(apiKey, raw);
+          addLog('Model yanıt verdi.', 'success');
+        } catch (e) {
+          addLog('ERR: ' + e.message, 'error');
+          setFailed('API hatası — ' + e.message.slice(0, 42));
+          return;
+        }
+
+        // Claude log entries
+        if (result.log_entries) {
+          result.log_entries.forEach(entry => addLog(entry, 'insight'));
+        }
+
+        // API skorunu yeniden animate et
+        const targetScore = result.compatibility_score;
+        animateScore(localScore, targetScore, 700);
+        scoreLabel.textContent = result.score_label || '';
+
+        // API metriklerini uygula
+        await new Promise(r => setTimeout(r, 300));
+        const m = result.metrics || {};
+        Object.entries(m).forEach(([key, val]) => setMetric(key, val));
+
+        // analysis card
+        if (result.analysis) {
+          analysisTextEl.textContent = result.analysis;
+          analysisCard.classList.add('visible');
+        }
+
+        finalLine.textContent = result.final_verdict || 'LOVE_NOT_COMPUTABLE.';
+
+        // overflow / fail
+        if (result.overflow) {
+          emitMemoryWords(raw);
+          await new Promise(r => setTimeout(r, 600));
+          setFailed('LOVE_NOT_COMPUTABLE');
+          scoreText.textContent = 'NaN';
+          finalLine.style.color = 'var(--hot)';
+          addLog('Matrix overflow: longing cannot be normalized.', 'error');
+          addLog('LOVE_NOT_COMPUTABLE: Aşk hesaplanamadı.', 'error');
+        } else {
+          setIdle();
+          addLog('Analiz tamamlandı.', 'success');
+        }
+      });
+
+      /* ══════════════════════════════════════════
+         SAMPLE + CLEAR
+      ══════════════════════════════════════════ */
+      sampleBtn.addEventListener('click', () => {
+        messageInput.value = ALL_SAMPLES[sampleIndex % ALL_SAMPLES.length];
+        sampleIndex++;
+        resetUI();
+      });
+
+      clearBtn.addEventListener('click', () => {
+        messageInput.value = '';
+        resetUI();
+        messageInput.focus();
+      });
+
+      /* ══════════════════════════════════════════
+         RESIZE + INIT
+      ══════════════════════════════════════════ */
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        seedParticles();
+      });
+
+      resizeCanvas();
+      seedParticles();
+      drawField();
+      tickClock();
+      setInterval(tickClock, 1000);
+      resetMetrics();
+
+    })();
+    </script>
+  </body>
+</html>
